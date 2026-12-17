@@ -269,6 +269,10 @@
   .toast{position:fixed;left:50%;bottom:88px;transform:translate(-50%,10px);z-index:70;background:rgba(38,34,29,.92);color:#fff;font-size:13px;padding:9px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;white-space:nowrap;}
   .toast.on{opacity:1;transform:translate(-50%,0);}
 </style>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#f8c898">
 </head>
 <body>
 
@@ -1878,6 +1882,11 @@ el('nextM').addEventListener('click', () => {
 load();
 render();
 checkAlerts();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+}
 </script>
 </body>
 </html>
