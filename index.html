@@ -274,7 +274,7 @@
 
 <header>
   <div class="head-inner">
-    <div class="brand">存钱罐<span>月度账本</span></div>
+    <div class="brand">存钱罐<span>月度账本</span><em style="font-style:normal;font-size:9.5px;color:#b7ae9f;margin-left:5px;vertical-align:super;">v12</em></div>
     <div class="month-nav">
       <button id="prevM" aria-label="上个月">‹</button>
       <span class="label" id="monthLabel">—</span>
@@ -600,6 +600,41 @@
   <div class="dlg-btns">
     <button class="cancel" id="vowNo">暂不存钱，关闭</button>
     <button class="go green" id="vowYes">还是开始存钱</button>
+  </div>
+</div>
+
+<!-- ===== 关闭存钱：第一次确认 ===== -->
+<div class="dialog" id="stopDlg" style="width:min(88vw,360px);">
+  <div class="ic amber">!</div>
+  <h4 style="font-size:15px;letter-spacing:.5px;">确定要关闭存钱吗？</h4>
+  <p style="font-size:12.5px;line-height:1.75;text-align:left;">
+    关闭之后，本月已存会归零，预存和收入不再计入存款，接下来这个月不会为未来留下任何一笔。<br><br>
+    存钱最难的从来不是开始，而是<b>不中途放弃</b>。这一次关掉，通常就会有下一次。
+  </p>
+  <p style="font-size:12.5px;text-align:left;color:var(--ink-2);">
+    你确定要停下这份坚持吗？
+  </p>
+  <div class="dlg-btns">
+    <button class="cancel" id="stopBack">继续存钱</button>
+    <button class="go" id="stopNext">仍要关闭</button>
+  </div>
+</div>
+
+<!-- ===== 关闭存钱：第二次确认 ===== -->
+<div class="dialog" id="stopSecond" style="width:min(88vw,360px);">
+  <div class="ic">!</div>
+  <h4 style="font-size:15px;">最后确认：真的不存了？</h4>
+  <p style="font-size:12.5px;line-height:1.75;text-align:left;">
+    存钱的意义：它是你面对突发状况时的底气，是能拒绝、能选择、能说不的资本。<br><br>
+    不存钱的隐患：收入全部花掉，风险全留给未来的你；一次意外、一场病，就足以让生活被账单击穿。<br><br>
+    这个月的预存额度，关掉之后就<b>真的没有了</b>。
+  </p>
+  <p style="font-size:12.5px;text-align:left;color:var(--ink-2);">
+    存，还是不存？
+  </p>
+  <div class="dlg-btns">
+    <button class="cancel" id="stopKeep">不，我要继续存</button>
+    <button class="go" id="stopConfirm">确认关闭存钱</button>
   </div>
 </div>
 
@@ -1402,6 +1437,7 @@ function openDlg(id) {
 function closeDlg(id) {
   el(id).classList.remove('on');
   if (!el('vowDlg').classList.contains('on') && !el('vowSecond').classList.contains('on')
+      && !el('stopDlg').classList.contains('on') && !el('stopSecond').classList.contains('on')
       && !el('warnDlg').classList.contains('on') && !el('inputDlg').classList.contains('on')
       && !el('alertDlg').classList.contains('on') && !activeSheet) {
     el('mask').classList.remove('on');
@@ -1410,13 +1446,30 @@ function closeDlg(id) {
 
 el('saveSwitch').addEventListener('click', () => {
   const m = cur();
-  if (m.saving) {
-    m.saving = false;
-    save(); render();
-    toast('已关闭存钱，本月不再累计');
-    return;
-  }
+  if (m.saving) { openDlg('stopDlg'); return; }   // 关闭前先确认
   openDlg('vowDlg');
+});
+
+el('stopBack').addEventListener('click', () => {
+  closeDlg('stopDlg');
+  toast('很好，继续存下去');
+});
+
+el('stopNext').addEventListener('click', () => {
+  closeDlg('stopDlg');
+  openDlg('stopSecond');
+});
+
+el('stopKeep').addEventListener('click', () => {
+  closeDlg('stopSecond');
+  toast('很好，继续存下去');
+});
+
+el('stopConfirm').addEventListener('click', () => {
+  cur().saving = false;
+  closeDlg('stopSecond');
+  save(); render();
+  toast('已关闭存钱，本月不再累计');
 });
 
 el('vowGiveUp').addEventListener('click', () => {
