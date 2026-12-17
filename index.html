@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>分区预算记账本</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+body{padding:16px;background:#f7f8fa;color:#222}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 2px 8px #00000010}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,button{padding:10px;border:1px solid #ddd;border-radius:8px;font-size:16px}
+input{flex:1;min-width:100px}
+button{background:#3671e9;color:#fff;border:none;cursor:pointer}
+button.danger{background:#e53e3e}
+button.secondary{background:#94a3b8;color:#333}
+.budget-item{padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin:8px 0}
+.over{border-color:#f87171;background:#fef2f2}
+.warn{border-color:#fbbf24;background:#fffbeb}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.stat-item{padding:10px;background:#f1f5f9;border-radius:8px;text-align:center}
+.day-title{font-weight:bold;margin:12px 0 4px;color:#475569}
+.record{padding:8px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center}
+.income{color:#059669}
+.expense{color:#dc2626}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:999}
+.modal-content{background:#fff;padding:20px;border-radius:12px;width:85%;max-width:360px}
+.modal-buttons{display:flex;gap:10px;margin-top:16px}
+.hide{display:none}
+.switch-row{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="switch-row">
+    <h3>模式切换</h3>
+    <button onclick="switchMode()">切换：<span id="modeText">预算记账</span></button>
+  </div>
+</div>
+
+<div id="budgetPanel">
+  <div class="card">
+    <div class="switch-row">
+      <h3>💰 存钱计划</h3>
+      <label>
+        <input type="checkbox" id="saveSwitch" onchange="toggleSavePlan()"> 开启存钱
+      </label>
+    </div>
+    <div class="flex" style="margin-top:8px">
+      <input type="number" id="planSave" placeholder="本月预存目标">
+      <button onclick="savePlanSave()">保存预存</button>
+    </div>
+    <div class="stat">
+      <div class="stat-item">本月总预算<br><span id="showTotalBudget">0</span></div>
+      <div class="stat-item">分类预算合计<br><span id="catSum">0</span></div>
+      <div class="stat-item">预算剩余<br><span id="restBudget">0</span></div>
+      <div class="stat-item">这月已存<br><span id="currSaved">0</span></div>
+      <div class="stat-item">总收入<br><span id="sumIncome">0</span></div>
+      <div class="stat-item">总支出<br><span id="sumExp">0</span></div>
+    </div>
+    <div style="margin-top:8px">
+      <label>提醒开关：<input type="checkbox" id="alertSwitch" checked> 开启弹窗提醒</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>📅 本月基础设置</h3>
+    <div class="flex">
+      <input type="number" id="monthTotalBudget" placeholder="本月总预算">
+      <button onclick="saveMonthBase()">保存</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>💰 新增收入</h3>
+    <div class="flex">
+      <input id="incomeName" placeholder="收入名称">
+      <input type="number" id="incomeAmt" placeholder="金额">
+      <button onclick="addIncome()">记录收入</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>🍱 支出分类管理</h3>
+    <div class="flex">
+      <input id="catName" placeholder="分类名称">
+      <input type="number" id="catLimit" placeholder="分类预算上限">
+      <button onclick="addCategory()">添加分类</button>
+    </div>
+    <div id="catList"></div>
+  </div>
+</div>
+
+<div id="tempPanel" class="hide">
+  <div class="card">
+    <h3>临时记账（仅开销，独立）</h3>
+    <div class="flex">
+      <input id="tempCat" placeholder="分类">
+      <input type="number" id="tempAmt" placeholder="金额">
+      <button onclick="addTempExp()">记录临时开销</button>
+    </div>
+    <div>临时总支出：<span id="tempSum">0</span></div>
+    <div id="tempList"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>📊 明细 & 数据备份</h3>
+  <div class="flex">
+    <button onclick="exportData()">导出备份</button>
+    <button onclick="document.getElementById('importFile').click()">导入备份</button>
+    <input type="file" id="importFile" accept=".json" hidden onchange="importData(event)">
+  </div>
+  <div id="recordList"></div>
+</div>
+
+<!-- 通用弹窗 -->
+<div id="alertModal" class="modal hide">
+  <div class="modal-content">
+    <h4 id="alertMsg"></h4>
+    <div class="modal-buttons">
+      <button class="secondary" onclick="closeAlert(true)">知道了</button>
+      <button class="danger" onclick="closeAlert(false)">不再提醒</button>
+    </div>
+  </div>
+</div>
+
+<!-- 存钱确认弹窗第一层 -->
+<div id="saveConfirmModal" class="modal hide">
+  <div class="modal-content">
+    <h4>存钱立誓确认</h4>
+    <p>存钱是对未来自己的责任，用于抵御疾病、意外、失业等风险。存钱需要自律，如实记录收支，克制不必要消费，不透支未来。确认下定决心开启存钱吗？</p>
+    <div class="modal-buttons">
+      <button onclick="confirmSaveStart()">我已下定决心，开始存钱</button>
+      <button class="secondary" onclick="showSaveGiveUp()">放弃</button>
+    </div>
+  </div>
+</div>
+
+<!-- 放弃存钱第二层弹窗 -->
+<div id="saveGiveUpModal" class="modal hide">
+  <div class="modal-content">
+    <h4>确定暂不存钱吗？</h4>
+    <p>存钱可以给你选择权，面对突发状况更从容；长期不存钱，风险全部留给以后，意外支出很容易打乱生活。</p>
+    <div class="modal-buttons">
+      <button onclick="confirmSaveStart()">还是开始存钱</button>
+      <button class="danger" onclick="cancelSave()">暂不存钱</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem("budgetAppData")) || {
+  mode: "budget",
+  monthKey: getMonthKey(),
+  monthTotalBudget: 0,
+  planSave: 0,
+  saveEnabled: false,
+  categories: [],
+  records: [],
+  incomeList: [],
+  tempRecords: []
+};
+function getMonthKey(){
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth()+1}`;
+}
+function saveData(){
+  localStorage.setItem("budgetAppData", JSON.stringify(data));
+}
+function switchMode(){
+  data.mode = data.mode === "budget" ? "temp" : "budget";
+  saveData(); render();
+}
+function toggleSavePlan(){
+  const sw = document.getElementById("saveSwitch");
+  if(sw.checked){
+    document.getElementById("saveConfirmModal").classList.remove("hide");
+    sw.checked = false;
+  }else{
+    data.saveEnabled = false;
+    saveData(); render();
+  }
+}
+function confirmSaveStart(){
+  data.saveEnabled = true;
+  saveData();
+  document.getElementById("saveConfirmModal").classList.add("hide");
+  render();
+}
+function showSaveGiveUp(){
+  document.getElementById("saveConfirmModal").classList.add("hide");
+  document.getElementById("saveGiveUpModal").classList.remove("hide");
+}
+function cancelSave(){
+  data.saveEnabled = false;
+  saveData();
+  document.getElementById("saveGiveUpModal").classList.add("hide");
+  render();
+}
+function showAlert(msg){
+  if(!document.getElementById("alertSwitch").checked) return;
+  document.getElementById("alertMsg").innerText = msg;
+  document.getElementById("alertModal").classList.remove("hide");
+}
+function closeAlert(keep){
+  document.getElementById("alertModal").classList.add("hide");
+  if(!keep) document.getElementById("alertSwitch").checked = false;
+  saveData();
+}
+function calc(){
+  const catSum = data.categories.reduce((s,c)=>s + Number(c.limit||0), 0);
+  const restBudget = data.monthTotalBudget - catSum;
+  const sumIncome = data.incomeList.reduce((s,i)=>s + Number(i.amount||0), 0);
+  const sumExp = data.records.reduce((s,r)=>s + Number(r.amount||0), 0);
+  const currSaved = data.saveEnabled ? (Number(data.planSave||0) + sumIncome - sumExp) : 0;
+  return {catSum, restBudget, sumIncome, sumExp, currSaved};
+}
+function saveMonthBase(){
+  data.monthTotalBudget = Number(document.getElementById("monthTotalBudget").value) || 0;
+  saveData(); render();
+}
+function savePlanSave(){
+  data.planSave = Number(document.getElementById("planSave").value) || 0;
+  saveData(); render();
+}
+function addCategory(){
+  const name = document.getElementById("catName").value.trim();
+  const limit = Number(document.getElementById("catLimit").value) || 0;
+  if(!name) return alert("填写分类名称");
+  data.categories.push({name, limit, spent:0});
+  saveData(); render();
+}
+function addIncome(){
+  const name = document.getElementById("incomeName").value.trim();
+  const amt = Number(document.getElementById("incomeAmt").value);
+  if(!name || !amt) return alert("填写收入名称和金额");
+  data.incomeList.push({name, amount:amt, time: new Date().toISOString()});
+  saveData(); render();
+}
+function addExpense(catIndex, amount){
+  const cat = data.categories[catIndex];
+  cat.spent += amount;
+  data.records.push({catIndex, amount, time: new Date().toISOString()});
+  const stat = calc();
+  if(cat.spent > cat.limit) showAlert(`【${cat.name}】超出该分类预算！`);
+  if(stat.sumExp > data.monthTotalBudget) showAlert(`总支出超出本月总预算！`);
+  saveData(); render();
+}
+function addTempExp(){
+  const name = document.getElementById("tempCat").value.trim();
+  const amt = Number(document.getElementById("tempAmt").value);
+  if(!name || !amt) return alert("填写分类和金额");
+  data.tempRecords.push({name, amount:amt, time: new Date().toISOString()});
+  saveData(); render();
+}
+function exportData(){
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const t = new Date().toISOString().replace(/[:.]/g, "-");
+  a.href = url; a.download = `记账备份_${t}.json`;
+  a.click(); URL.revokeObjectURL(url);
+}
+function importData(e){
+  const f = e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try{
+      const d = JSON.parse(ev.target.result);
+      if(confirm("导入将覆盖当前全部账本数据，确认吗？")){
+        data = d; saveData(); render();
+      }
+    }catch{alert("备份文件损坏")}
+  }
+  reader.readAsText(f);
+}
+function render(){
+  const stat = calc();
+  document.getElementById("modeText").innerText = data.mode === "budget" ? "预算记账" : "临时记账";
+  document.getElementById("budgetPanel").classList.toggle("hide", data.mode !== "budget");
+  document.getElementById("tempPanel").classList.toggle("hide", data.mode !== "temp");
+  document.getElementById("saveSwitch").checked = data.saveEnabled;
+  document.getElementById("monthTotalBudget").value = data.monthTotalBudget;
+  document.getElementById("planSave").value = data.planSave;
+  document.getElementById("showTotalBudget").innerText = data.monthTotalBudget;
+  document.getElementById("catSum").innerText = stat.catSum;
+  document.getElementById("restBudget").innerText = stat.restBudget;
+  document.getElementById("sumIncome").innerText = stat.sumIncome;
+  document.getElementById("sumExp").innerText = stat.sumExp;
+  document.getElementById("currSaved").innerText = stat.currSaved;
+
+  let catHtml = "";
+  data.categories.forEach((c,idx)=>{
+    const over = c.spent > c.limit;
+    catHtml += `<div class="budget-item ${over?'over':''}">
+      <div>${c.name}｜预算：${c.limit}｜已花：${c.spent}</div>
+      <div class="flex" style="margin-top:6px">
+        <input type="number" placeholder="本次金额" id="exp${idx}">
+        <button onclick="addExpense(${idx}, Number(document.getElementById('exp${idx}').value))">记账</button>
+      </div>
+    </div>`
+  })
+  document.getElementById("catList").innerHTML = catHtml;
+
+  const tempSum = data.tempRecords.reduce((s,x)=>s + Number(x.amount),0);
+  document.getElementById("tempSum").innerText = tempSum;
+  let tempHtml = "";
+  data.tempRecords.sort((a,b)=>new Date(b.time)-new Date(a.time));
+  data.tempRecords.forEach(r=>{
+    const d = new Date(r.time);
+    tempHtml += `<div class="record expense">【临时｜${r.name}】-${r.amount} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}:${d.getSeconds().toString().padStart(2,'0')}</div>`
+  })
+  document.getElementById("tempList").innerHTML = tempHtml;
+
+  const allRec = [...data.incomeList.map(i=>({type:'income',...i})), ...data.records.map(r=>({type:'expense',...r, name:data.categories[r.catIndex]?.name}))];
+  allRec.sort((a,b)=>new Date(b.time)-new Date(a.time));
+  let recHtml = "";
+  let lastDate = "";
+  allRec.forEach(r=>{
+    const d = new Date(r.time);
+    const dateStr = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+    const timeStr = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}:${d.getSeconds().toString().padStart(2,'0')}`;
+    if(dateStr !== lastDate){
+      recHtml += `<div class="day-title">${dateStr}</div>`;
+      lastDate = dateStr;
+    }
+    if(r.type === 'income'){
+      recHtml += `<div class="record income">【收入】${r.name} +${r.amount} ${timeStr}</div>`
+    }else{
+      recHtml += `<div class="record expense">【${r.name}】-${r.amount} ${timeStr}</div>`
+    }
+  })
+  document.getElementById("recordList").innerHTML = recHtml;
+}
+render();
+</script>
+</body>
+</html>
